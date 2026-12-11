@@ -84,6 +84,10 @@ CASES = [
      lambda s: s.replace("denies access to paid access groups", "handles access gracefully"),
      0, "instead of a concrete value"),
 
+    ("validate_plan", "plan.md", "a y assumption with no quoted reply in Answers",
+     lambda s: s.replace('- Q1 replayed delivery: "Suspend once; a replay changes nothing." - criteria 3, 4', "- none"),
+     1, "Confirmed y and ## Answers quotes no reply"),
+
     ("validate_plan", "plan.md", "missing Shape section",
      lambda s: s.replace("## Shape", "## How it hangs together"),
      1, "missing required section: ## Shape"),
@@ -132,6 +136,13 @@ CASES = [
      lambda s: re.sub(r"## Surface\n.*?\n## Landing",
                       "## Surface\n\nThe provider sends none of these ids back.\n\n## Landing", s, flags=re.S),
      1, "no route rows"),
+    # The same bug in the section 3.3.0 added: upstream reads "na" as None and skips the
+    # third-party check.
+    ("validate_plan", "plan.md", "an External behavior with no table and a Portuguese 'na' in its prose",
+     lambda s: re.sub(r"## External behavior\n.*?\n## ",
+                      "## External behavior\n\nNenhum terceiro: a API roda na rede local.\n\n## ", s,
+                      count=1, flags=re.S),
+     1, "External behavior has no rows"),
     ("validate_plan", "plan.md", "a Surface table with no Who column",
      lambda s: s.replace("| Status | Who |\n| --- | --- | --- | --- | --- |", "| Status |\n| --- | --- | --- | --- |")
                 .replace(" | the provider, with a valid signature; anything else gets `401` |", " |"),
@@ -189,6 +200,64 @@ CASES = [
      lambda s: s.replace("**Open questions:** none - all resolved or logged above.",
                          "**Open questions:** what happens on a chargeback?"),
      0, "do not read as resolved"),
+
+    ("validate_plan", "plan.md", "no Must never section",
+     lambda s: s.replace("## Must never", "## Harms"),
+     1, "missing required section: ## Must never"),
+    ("validate_plan", "plan.md", "a Must never row with no mechanism",
+     lambda s: s.replace('| change a subscription on a request the provider did not sign | `Webhooks::Verifier` runs before `Webhooks::Ingest` | 7 |', "| change a subscription on a request the provider did not sign |  | 7 |"),
+     1, "no mechanism"),
+    ("validate_plan", "plan.md", "a Must never row citing no criterion",
+     lambda s: s.replace('| change a subscription on a request the provider did not sign | `Webhooks::Verifier` runs before `Webhooks::Ingest` | 7 |', "| change a subscription on a request the provider did not sign | `Webhooks::Verifier` runs first | tested |"),
+     1, "cites no criterion"),
+    ("validate_plan", "plan.md", "a Must never row citing a criterion the plan does not have",
+     lambda s: s.replace('| change a subscription on a request the provider did not sign | `Webhooks::Verifier` runs before `Webhooks::Ingest` | 7 |', "| change a subscription on a request the provider did not sign | `Webhooks::Verifier` runs first | 99 |"),
+     1, "which Criteria does not hold"),
+    ("validate_plan", "plan.md", "Must never answered None by the planner, not the user",
+     lambda s: re.sub(r"## Must never\n.*?\n## External", "## Must never\n\nNone - nothing can go wrong\n\n## External", s, flags=re.S),
+     1, "ask the user what must never happen"),
+    ("validate_plan", "plan.md", "no External behavior section",
+     lambda s: s.replace("## External behavior", "## Vendor notes"),
+     1, "missing required section: ## External behavior"),
+    ("validate_plan", "plan.md", "an External behavior row verified by nothing recognised",
+     lambda s: s.replace('| the provider retries a delivery until it gets a 2xx | doc | provider webhook reference, "Retries" |', "| the provider retries a delivery until it gets a 2xx | obviously | everyone knows |"),
+     1, "Verified by is 'obviously'"),
+    ("validate_plan", "plan.md", "an External behavior row with no evidence",
+     lambda s: s.replace('| the provider retries a delivery until it gets a 2xx | doc | provider webhook reference, "Retries" |', "| the provider retries a delivery until it gets a 2xx | doc |  |"),
+     1, "no evidence"),
+    ("validate_plan", "plan.md", "an assumed External behavior row and no blocks question",
+     lambda s: s.replace('| the provider retries a delivery until it gets a 2xx | doc | provider webhook reference, "Retries" |', "| the provider retries a delivery until it gets a 2xx | assumed | nobody checked |"),
+     1, "is assumed and no open question is marked `blocks`"),
+    ("validate_plan", "plan.md", "External behavior with no rows and no None",
+     lambda s: re.sub(r"## External behavior\n.*?\n## Shape", "## External behavior\n\nsee the provider docs\n\n## Shape", s, flags=re.S),
+     1, "External behavior has no rows"),
+    ("validate_plan", "plan.md", "a Changes underneath table with no shared code row",
+     lambda s: re.sub(r"^\| shared code \|[^\n]*\n", "", s, flags=re.M),
+     1, "no `shared code` row"),
+    ("validate_plan", "plan.md", "no Break the plan line",
+     lambda s: s.replace('**Break the plan:** round 1 - critical: 1 - a replay racing the first delivery suspends twice; the unique index became door 2\n', ""),
+     1, "no `**Break the plan:**` line"),
+    ("validate_plan", "plan.md", "an Answers line that paraphrases instead of quoting",
+     lambda s: s.replace('- Q1 replayed delivery: "Suspend once; a replay changes nothing." - criteria 3, 4', "- Q1 replayed delivery: suspend once - criteria 3, 4"),
+     1, "no quoted reply"),
+    ("validate_plan", "plan.md", "an Answers line that names nothing carrying it",
+     lambda s: s.replace('"Suspend once; a replay changes nothing." - criteria 3, 4', '"Suspend once; a replay changes nothing."'),
+     1, "names nothing that carries it"),
+    ("validate_plan", "plan.md", "an unconfirmed assumption left in an approved plan",
+     lambda s: s.replace("| the provider already retried 3 times before it reports a failure | y |", "| the provider already retried 3 times before it reports a failure | n |"),
+     1, "Confirmed n"),
+    ("validate_plan", "plan.md", "a Break the plan line with a second round",
+     lambda s: s.replace("the unique index became door 2", "the unique index became door 2; round 2 - no critical"),
+     1, "records 2 rounds"),
+    ("validate_plan", "plan.md", "a Break the plan line that names no round",
+     lambda s: s.replace('**Break the plan:** round 1 - critical: 1 - a replay racing the first delivery suspends twice; the unique index became door 2\n', "**Break the plan:** looked fine to me\n"),
+     1, "names no round"),
+    ("validate_plan", "plan.md", "the break round marked not owed while Landing has a door",
+     lambda s: s.replace('**Break the plan:** round 1 - critical: 1 - a replay racing the first delivery suspends twice; the unique index became door 2\n', "**Break the plan:** not owed - small change\n"),
+     1, "a door owes the break round"),
+    ("validate_plan", "plan.md", "External behavior rows and no states drawn (warn)",
+     lambda s: s.replace('```mermaid\nstateDiagram-v2\n    [*] --> Active\n    Active --> Suspended : provider reports a failed charge\n    Suspended --> Active : provider reports a paid charge\n```\n', ""),
+     0, "Shape draws no states"),
 
     ("validate_verification", "verification.md", "self-verified report (warn)",
      lambda s: s.replace("independent sub-agent (author != verifier)", "self-verified (degraded - no sub-agent)"),
@@ -460,6 +529,12 @@ NEGATIVE_CONTROLS = [
     ("validate_plan", "a Landing that opens a bullet with Nothing is accepted",
      {"plan.md": lambda s: re.sub(r"## Landing\n.*?\n## ", "## Landing\n\n- Nothing else in this change is hard "
                                   "to reverse\n\n## ", s, count=1, flags=re.S)}),
+    ("validate_plan", "a Must never None after its own bold label is accepted",
+     {"plan.md": lambda s: re.sub(r"## Must never\n.*?\n## ", "## Must never\n\n**Must never:** None - user: "
+                                  "\"nothing here can hurt anyone\"\n\n## ", s, count=1, flags=re.S)}),
+    ("validate_plan", "an External behavior None after its own bold label is accepted",
+     {"plan.md": lambda s: re.sub(r"## External behavior\n.*?\n## ", "## External behavior\n\n**External "
+                                  "behavior:** None - no third party is touched\n\n## ", s, count=1, flags=re.S)}),
     ("validate_checks", "a run proof needs no test selector - its expected line is one",
      {"checks.md": lambda s: s.replace("test_failed_charge_suspends = .", "test_failed_charge_suspends PASS")},
      "names no test selector"),
@@ -504,6 +579,21 @@ NEGATIVE_CONTROLS = [
      {"checks.md": with_walk_proof}, "names no test selector"),
     ("validate_verification", "a walk proof with its visit in the Walked line is accepted",
      {"checks.md": lambda s: with_walked(with_walk_proof(s))}),
+    ("validate_plan", "an assumed External behavior row with a blocks question is accepted",
+     {"plan.md": lambda s: s.replace('| the provider retries a delivery until it gets a 2xx | doc | provider webhook reference, "Retries" |', "| the provider retries a delivery until it gets a 2xx | assumed | asked below |")
+                           .replace('**Open questions:** none - all resolved or logged above.', "**Open questions:** does the provider retry on a 409? - blocks")},
+     "is assumed"),
+    ("validate_plan", "Must never None in the user's words is accepted",
+     {"plan.md": lambda s: re.sub(r"## Must never\n.*?\n## External",
+                                  "## Must never\n\nNone - user: \"nothing here can hurt anyone\"\n\n## External", s, flags=re.S)}),
+    ("validate_plan", "a lettered criterion cited by Must never is accepted",
+     {"plan.md": lambda s: s.replace("7. IF a delivery carries no valid provider signature", "6a. IF a delivery carries no valid provider signature")
+                           .replace("`Webhooks::Ingest` | 7 |", "`Webhooks::Ingest` | 6a |")}),
+    ("validate_plan", "not owed is accepted when Landing has no door",
+     {"plan.md": lambda s: re.sub(r"## Landing\n.*?\n## Criteria", "## Landing\n\nNone - fixture with no door\n\n## Criteria", s, flags=re.S)
+                           .replace('**Break the plan:** round 1 - critical: 1 - a replay racing the first delivery suspends twice; the unique index became door 2\n', "**Break the plan:** not owed - no third-party write and no door\n")}),
+    ("validate_plan", "States: none stands in for a drawing",
+     {"plan.md": lambda s: s.replace('```mermaid\nstateDiagram-v2\n    [*] --> Active\n    Active --> Suspended : provider reports a failed charge\n    Suspended --> Active : provider reports a paid charge\n```\n', "States: none - fixture\n")}, "draws no states"),
 ]
 
 
@@ -568,7 +658,7 @@ TOOLING = [
 
 
 def run_commit_followups():
-    """check_commit.py after an OK: untracked files, and send / wait / fix / report from plan.md or request.md."""
+    """check_commit.py after an OK: untracked files, and send / wait / fix / report from plan.md."""
     ok = True
     root = tempfile.mkdtemp(prefix="commit-")
 
@@ -621,28 +711,6 @@ def run_commit_followups():
         closed = reviewed.replace("\n", "\n**Fix pass:** done - no changes needed\n", 1)
         write_artifact(os.path.join(fdir, "plan.md"), closed)
         step("a Fix pass line leaves the report, with no code commit after it", [report], [fix, send, wait])
-
-        # A change that skipped the plan: request.md carries the same lines.
-        os.remove(os.path.join(fdir, "plan.md"))
-        os.remove(os.path.join(fdir, "review.md"))
-        request = "# Billing\n\nThe user's request:\n\n> charge once\n"
-        write_artifact(os.path.join(fdir, "request.md"), request)
-        step("request.md with no plan.md and no Review line is told to send the review", [send], [wait, fix])
-
-        write_artifact(os.path.join(fdir, "request.md"), request + f"\n**Review:** sent at {base}\n")
-        write_artifact(os.path.join(fdir, "review.md"), "# Billing review\n\nVerdict: approve.\n")
-        step("a reviewed request.md is the fix pass, written in request.md", [fix, "in request.md"],
-             [send, wait, report])
-
-        write_artifact(os.path.join(fdir, "request.md"),
-                       request + f"\n**Review:** sent at {base}\n**Fix pass:** done - no changes needed\n")
-        step("a Fix pass line in request.md leaves the report", [report], [fix, send, wait])
-
-        os.makedirs(os.path.join(root, ".specs", "features", "draft"))
-        write_artifact(os.path.join(root, ".specs", "features", "draft", "request.md"), request)
-        write_artifact(os.path.join(root, ".specs", "features", "draft", "plan.md"),
-                       plan.replace("**Approved**:", "**Pending**:", 1))
-        step("a request.md beside an unapproved plan.md owes no build step", [report], ["`draft`"])
 
         os.makedirs(os.path.join(root, ".playwright-mcp"))
         write_artifact(os.path.join(root, ".playwright-mcp", "page.png"), "x")
