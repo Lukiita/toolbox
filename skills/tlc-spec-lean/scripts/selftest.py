@@ -136,6 +136,13 @@ CASES = [
      lambda s: re.sub(r"## Surface\n.*?\n## Landing",
                       "## Surface\n\nThe provider sends none of these ids back.\n\n## Landing", s, flags=re.S),
      1, "no route rows"),
+    # The same bug in the section 3.3.0 added: upstream reads "na" as None and skips the
+    # third-party check.
+    ("validate_plan", "plan.md", "an External behavior with no table and a Portuguese 'na' in its prose",
+     lambda s: re.sub(r"## External behavior\n.*?\n## ",
+                      "## External behavior\n\nNenhum terceiro: a API roda na rede local.\n\n## ", s,
+                      count=1, flags=re.S),
+     1, "External behavior has no rows"),
     ("validate_plan", "plan.md", "a Surface table with no Who column",
      lambda s: s.replace("| Status | Who |\n| --- | --- | --- | --- | --- |", "| Status |\n| --- | --- | --- | --- |")
                 .replace(" | the provider, with a valid signature; anything else gets `401` |", " |"),
@@ -522,6 +529,12 @@ NEGATIVE_CONTROLS = [
     ("validate_plan", "a Landing that opens a bullet with Nothing is accepted",
      {"plan.md": lambda s: re.sub(r"## Landing\n.*?\n## ", "## Landing\n\n- Nothing else in this change is hard "
                                   "to reverse\n\n## ", s, count=1, flags=re.S)}),
+    ("validate_plan", "a Must never None after its own bold label is accepted",
+     {"plan.md": lambda s: re.sub(r"## Must never\n.*?\n## ", "## Must never\n\n**Must never:** None - user: "
+                                  "\"nothing here can hurt anyone\"\n\n## ", s, count=1, flags=re.S)}),
+    ("validate_plan", "an External behavior None after its own bold label is accepted",
+     {"plan.md": lambda s: re.sub(r"## External behavior\n.*?\n## ", "## External behavior\n\n**External "
+                                  "behavior:** None - no third party is touched\n\n## ", s, count=1, flags=re.S)}),
     ("validate_checks", "a run proof needs no test selector - its expected line is one",
      {"checks.md": lambda s: s.replace("test_failed_charge_suspends = .", "test_failed_charge_suspends PASS")},
      "names no test selector"),

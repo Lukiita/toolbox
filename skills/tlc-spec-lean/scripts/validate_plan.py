@@ -129,8 +129,11 @@ OPEN_WHO_RE = re.compile(r"^\W*(anyone|public|anonymous)\b", re.IGNORECASE)
 # Matched anywhere, `n/?a` read the Portuguese "na" - and any "none" in prose - as "this section is
 # empty on purpose", which switched the section's check off. Before the word: markup (bullet, bold,
 # `_italics_`, code span), a list number, and the template's own label (`Or:`, `**Landing:**`).
+# The labels follow the sections that read NONE_RE: `Must never` and `External behavior` came in 3.3.0,
+# where upstream's unanchored match accepted `**Must never:** None - ...` and this list did not.
 NONE_RE = re.compile(
-    r"^[\W_]*(?:\d+[.)][\W_]*)?(?:(?:or|surface|landing|differences(?: from the source)?)[\W_]*:[\W_]*)?"
+    r"^[\W_]*(?:\d+[.)][\W_]*)?"
+    r"(?:(?:or|surface|landing|differences(?: from the source)?|must never|external behaviou?r)[\W_]*:[\W_]*)?"
     r"(none|nothing|n/a|single module)\b",
     re.IGNORECASE,
 )
