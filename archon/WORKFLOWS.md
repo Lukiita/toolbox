@@ -126,7 +126,7 @@ is a pipeline stop, and that is an `exit 1`, not a judgement. Zero model cost.
 `review` (fresh) reviews and triages, with **the `code-review` skill**:
 independent agents per lens (roster in the skill — the bug lens runs in two agents
 unaware of each other), a deterministic base-divergence check, and a 0–100
-confidence triage that only lets ≥ 80 through. Its intent lens (commit promises
+confidence triage that only lets ≥ 75 through. Its intent lens (commit promises
 vs. diff) does not run in this pipeline: a tlc repo has `.specs/`, so spec
 compliance belongs to the Verifier. Out-of-scope drift does run and is
 must-fix; a new pattern nobody recorded goes to the PR body as a decision for a
