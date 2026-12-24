@@ -1,12 +1,13 @@
 ---
 name: code-review
-description: Reviews the branch diff against its base — BEFORE the PR exists, no PR needed. Independent reviewers in parallel (bugs, security and performance twice over; project rules, new patterns and out-of-scope drift; intent-vs-commits when there is no tlc flow), a confidence triage that drops false positives, and a deterministic base-divergence check. Use whenever the user asks for a code review, "revisa o que eu mudei", "olha esse diff", "tem bug nisso?", before opening a PR, or when an automated flow needs a review before the PR. Also when the user finishes an implementation and is about to commit or open a PR — reviewing before is cheaper than after. Do NOT use to review someone else's PR already open on GitHub (that is `/review`), nor to check that an implementation fulfils a spec (that is tlc-spec-driven's Verifier).
+description: Reviews the branch diff against its base, uncommitted changes included — BEFORE the PR exists, no PR needed. Independent reviewers in parallel (bugs, security and performance twice over; project rules, new patterns and out-of-scope drift; intent-vs-commits when there is no tlc flow), a confidence triage that drops false positives, and a deterministic base-divergence check. Use whenever the user asks for a code review, "revisa o que eu mudei", "olha esse diff", "tem bug nisso?", before opening a PR, or when an automated flow needs a review before the PR. Also when the user finishes an implementation and is about to commit or open a PR — reviewing before is cheaper than after. Do NOT use to review someone else's PR already open on GitHub (that is `/review`), nor to check that an implementation fulfils a spec (that is tlc-spec-driven's Verifier).
 ---
 
 # Code review of the diff, before the PR
 
-Runs on `git diff <base>...HEAD` — no open PR required, which makes it usable
-inside a pipeline and in any project.
+Runs on everything the branch changed since it left the base: the commits, what
+is staged or edited and not committed yet, and new files git does not track. No
+open PR required, which makes it usable inside a pipeline and in any project.
 
 Two properties drive everything here:
 
@@ -26,19 +27,36 @@ along, and loads the diff only at triage.
 
 ```bash
 BASE="${1:-main}"                                  # origin/main if the local branch has diverged
-git rev-parse "$BASE" >/dev/null || exit 1         # a bad ref fails here, not inside the agents
-git diff --stat "$BASE"...HEAD                     # the summary only
-git log --oneline "$BASE"..HEAD
+MB=$(git merge-base "$BASE" HEAD) || exit 1        # a bad ref fails here, not inside the agents
+echo "$MB"                                         # the hash the next steps need
+git diff --stat "$MB"                              # commits + staged + unstaged, summary only
+git ls-files --others --exclude-standard           # new files, not in any diff yet
+git log --oneline "$MB"..HEAD
+git status --short                                 # what is not committed
 ```
 
-Three dots (`A...B`) compare against the common ancestor — a change that landed
-on the base after the fork does not pollute the diff.
+Run it from the repo root: `git ls-files` lists only the current directory down.
+
+`git diff <merge-base>` compares the common ancestor with the **working tree**. A
+change that landed on the base after the fork does not pollute it, and work not
+committed yet is in it; `<base>...HEAD` stops at the last commit and calls a
+branch with only uncommitted work empty. Untracked files are in no diff: list
+them, and read each one whole, as added lines. Do not `git add` to make them
+show up — the index is the user's.
+
+Shell variables may not survive from one command to the next. From here on
+`<MB>` is the hash printed above: write it out. A lost variable does not always
+fail — `git log ..HEAD` returns nothing and reads as "no changes".
+
+When the user or the caller asks for the commits only, use `git diff <MB> HEAD`
+throughout and skip the untracked files.
 
 **Do not run `git diff` without `--stat` here.** The full diff enters your
 context only at triage (step 4), after the reviewers — before that it turns you
 into one more reviewer, and the judge stops being independent.
 
-Empty diff: say so and stop. Over ~1,500 lines: **do not slice it yourself** —
+Empty diff **and** no untracked file: say so and stop. Over ~1,500 lines,
+untracked files counted: **do not slice it yourself** —
 state the size and ask which area to start with. Automatic slicing multiplies
 the cost and, worse, separates files that talk to each other, losing exactly
 the bug that spans two files.
@@ -46,8 +64,8 @@ the bug that spans two files.
 ### 2. Base divergence (deterministic, no agent)
 
 ```bash
-MB=$(git merge-base "$BASE" HEAD)
-git log --oneline "$MB".."$BASE" -- $(git diff --name-only "$BASE"...HEAD)
+{ git diff --name-only -z <MB>; git ls-files --others --exclude-standard -z; } |
+  xargs -0 git log --oneline <MB>..<base> --
 ```
 
 Commits here mean: **the base gained changes in the same files after you
@@ -67,7 +85,8 @@ the other's findings before triage.
 
 **With sub-agents:** one message, one Agent call (`general-purpose`) per
 reviewer — three, or four with the intent lens. **Pass the diff command, not
-its content** — each one runs `git diff` on its own. While they run, prepare
+its content** — `git diff <MB>` with the hash written out, plus the untracked
+paths to read whole — each one runs it on its own. While they run, prepare
 the triage without touching the diff: read the repo's written rules
 (`AGENTS.md`/`CLAUDE.md`) and the step 2 result — that is what you will need to
 confirm the findings.
@@ -152,7 +171,7 @@ Six questions:
    will copy it as convention, so someone must choose to adopt it. Step 4 keeps
    these apart from the scored findings.
 6. A hunk **outside the change's purpose**? Read the purpose first: the full
-   commit messages (`git log --format='%h %B' "$BASE"..HEAD`) and, when
+   commit messages (`git log --format='%h %B' <MB>..HEAD`) and, when
    `.specs/features/` exists, the spec of the feature the commits name
    (`spec.md`, or `plan.md` in tlc-spec-lean). A
    touched file nothing there explains — a deleted queue, a schema or config
@@ -160,7 +179,9 @@ Six questions:
    drift: the agent passed through and altered what it was not asked to. Files
    the tlc flow itself writes (`.specs/STATE.md`, the feature's own artifacts,
    and `.specs/capabilities/` in tlc-spec-driven) are in scope by definition. Quote the hunk and say
-   which purpose it fails to serve.
+   which purpose it fails to serve. Uncommitted work has no message yet: its
+   purpose is what the user asked for, which the parent states in this prompt in
+   one line. Without that line, a hunk is not drift for lacking a message.
 
 Without the files behind questions 1 and 2, the other four and common sense
 remain: a convention established in the neighbouring code beats your
@@ -168,8 +189,10 @@ preference.
 
 **Reviewer C — intent (only without tlc).** If the repo has no `.specs/` — that
 is, no Verifier will check the implementation against a spec — a third reviewer
-compares the diff with what the commits say (`git log "$BASE"..HEAD`, full
-messages; the PR description, if there is one). Two questions:
+compares the diff with what the commits say (`git log <MB>..HEAD`, full
+messages; the PR description, if there is one) and, for uncommitted work, with
+the parent's one line on what the user asked for. With neither, it does not run.
+Two questions:
 
 1. Is something the message promises missing? Half-done work, a new `TODO`, an
    error path the commit claims to handle and does not.
@@ -179,8 +202,8 @@ What got in without being asked is Reviewer B's question 6 — it runs with or
 without tlc, since the Verifier checks the spec was met, not that nothing else
 changed.
 
-Quote the commit-message line in each finding. With `.specs/` present, this
-lens **does not run**: that is tlc's independent check — tlc-spec-driven's
+Quote the commit-message or request line in each finding. With `.specs/`
+present, this lens **does not run**: that is tlc's independent check — tlc-spec-driven's
 Verifier, with per-criterion tracing and a discrimination sensor, or
 tlc-spec-lean's reviewer, reading the request sentence by sentence against
 what was built — duplicating it creates contradictions between layers.
@@ -189,9 +212,9 @@ what was built — duplicating it creates contradictions between layers.
 
 You are the judge: you hold the conversation context (what the change *meant*
 to do), which no new agent would have. Now load the diff — `git diff
-"$BASE"...HEAD` in full if it fits the step 1 limit; above that, only the files
-cited in the findings. It decides the most common 0: "already there before this
-diff".
+<MB>` and the untracked files, in full if they fit the step 1 limit; above that,
+only the files cited in the findings. It decides the most common 0: "already
+there before this diff".
 
 First merge duplicates: same `file:line` and same problem is **one** finding,
 and note how many reviewers brought it. Then score each finding 0 to 100:
@@ -209,8 +232,9 @@ requires checking that the rule says that. A finding both Reviewer As brought
 independently starts with evidence in its favour — confirm anyway: two
 identical guesses are still a guess.
 
-**Keep the ≥ 80.** The cut is high on purpose: every surviving item should
-deserve action, so the list gets read instead of skimmed.
+**Keep the ≥ 75.** The cut sits exactly on "real, confirmed, happens in practice":
+what matters is reported, and a nitpick or an unconfirmed suspicion is not. Every
+surviving item should deserve action, so the list gets read instead of skimmed.
 
 A "new pattern" (Reviewer B, question 5) skips the score: it is not a defect,
 so "how real is the bug" does not measure it. Confirm only that the pattern is
@@ -252,7 +276,7 @@ Portuguese with technical terms in English); the closing marker stays exact.
 ```markdown
 # Code review — <branch> vs <base>
 
-<N> file(s), <M> line(s). Lenses: bugs ×2, rules[, intent].
+<N> file(s), <M> line(s), <U> file(s) with uncommitted changes. Lenses: bugs ×2, rules[, intent].
 
 ## Findings (<K>)
 
@@ -273,6 +297,38 @@ REVIEW: FINDINGS
 In the conversation return only the summary: how many findings, their titles,
 the file path. The report is meant to be read in the file, not pasted into the
 terminal.
+
+## Examples
+
+**1. Nothing committed yet.** "Revisa o que eu mudei", on a branch with no commit:
+`src/order.ts` edited, `src/discount.ts` new.
+`git diff <MB>` shows `order.ts`, `git ls-files` shows `discount.ts`; the
+reviewers get the command and the path. Both Reviewer As report that
+`discount.ts:14` divides by `items.length`; the parent opens the file, finds no
+guard, and finds the caller in `order.ts:52` passing an empty cart.
+
+```markdown
+### 1. Discount on an empty cart becomes `NaN`
+- **Where**: `src/discount.ts:14`
+- **Why**: divides by `items.length`; `order.ts:52` calls it before the empty-cart
+  check. Both bug reviewers brought it; confirmed in the file.
+- **Confidence**: 100
+```
+
+**2. On the cut.** A reviewer reports that `UserRepository.find` catches every
+error and returns `null`, and `login.ts:30` answers "user not found" to `null`. The
+parent confirms both lines: a database timeout tells a real user the account does
+not exist. It takes a timeout to happen, and timeouts happen: **75, reported**.
+
+**3. Below the cut.** Same diff, three more findings, all under *Dropped at triage*:
+
+```markdown
+- 50 — `report.ts:88` sorts the list twice: real, on a list of at most 12 items
+- 25 — possible race in `cache.ts:20`: no caller found that runs it concurrently
+- 0 — missing `await` in `mail.ts:9`: already there before this diff
+```
+
+With only these three, the report ends in `REVIEW: CLEAN`.
 
 ## What NOT to flag
 
